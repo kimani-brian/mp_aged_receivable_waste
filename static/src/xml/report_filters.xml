@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="account_reports_community.ReportFilters" t-inherit-mode="extension">
+        <xpath expr="//Dropdown[@t-if='hasExtraOptions']" position="before">
+            <label
+                t-if="showWasteManagement"
+                class="o_account_report_filter_waste_management btn btn-secondary d-flex align-items-center gap-2 mb-0"
+                t-att-class="{'active': wasteManagementChecked}"
+            >
+                <input
+                    type="checkbox"
+                    class="form-check-input mt-0"
+                    t-att-checked="wasteManagementChecked"
+                    t-on-change="(ev) => this.toggleWasteManagement(ev)"
+                />
+                <span>Waste Mngt</span>
+            </label>
+        </xpath>
+    </t>
+</templates>
