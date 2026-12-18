@@ -25,15 +25,20 @@ class TestAgedReceivableWaste(TransactionCase):
             )
 
         cls.receivable = account("982200", "Aged Receivable", "asset_receivable")
+        cls.opening_receivable = account(
+            "110001", "Debtors Control Account Waste Management", "asset_receivable"
+        )
         cls.waste = account("400117", "Waste Management", "income")
         cls.other_income = account("400100", "Sales category 1", "income")
         cls.bank = account("982600", "Aged Bank", "asset_current")
+        cls.equity = account("999999", "Opening Balance", "equity")
         cls.journal = cls.env["account.journal"].create(
             {"name": "Aged General", "code": "AGW", "type": "general", "company_id": cls.company.id}
         )
         cls.alpha = cls.env["res.partner"].create({"name": "Alpha Clinic"})
         cls.beta = cls.env["res.partner"].create({"name": "Beta Hospital"})
         cls.gamma = cls.env["res.partner"].create({"name": "Gamma Dental"})
+        cls.delta = cls.env["res.partner"].create({"name": "Delta Lab"})
 
         # Alpha: waste invoice only.
         cls._post("2025-02-10", [
@@ -62,6 +67,16 @@ class TestAgedReceivableWaste(TransactionCase):
         cls._post("2025-03-25", [
             (cls.bank, 50.0, 0.0, False),
             (cls.receivable, 0.0, 50.0, cls.beta),
+        ])
+        # Opening balances: Alpha already has waste invoices, Delta only has
+        # its opening balance. Both live on the 110001 debtors control account.
+        cls._post("2025-01-15", [
+            (cls.opening_receivable, 150.0, 0.0, cls.alpha),
+            (cls.equity, 0.0, 150.0, False),
+        ])
+        cls._post("2025-01-20", [
+            (cls.opening_receivable, 400.0, 0.0, cls.delta),
+            (cls.equity, 0.0, 400.0, False),
         ])
 
     @classmethod
@@ -119,10 +134,11 @@ class TestAgedReceivableWaste(TransactionCase):
     def test_unchecked_report_is_unchanged(self):
         report, options = self._options()
         totals = self._totals(report.get_report_information(options)["lines"])
-        self.assertEqual(totals["Alpha Clinic"], 900.0)
+        self.assertEqual(totals["Alpha Clinic"], 1050.0)
         self.assertEqual(totals["Beta Hospital"], 450.0)
         self.assertEqual(totals["Gamma Dental"], 1000.0)
-        self.assertEqual(totals["Total Aged Receivable"], 2350.0)
+        self.assertEqual(totals["Delta Lab"], 400.0)
+        self.assertEqual(totals["Total Aged Receivable"], 2900.0)
 
     def test_checked_keeps_waste_customers_only(self):
         report, options = self._options(waste_management=True)
@@ -130,11 +146,13 @@ class TestAgedReceivableWaste(TransactionCase):
         lines = report.get_report_information(options)["lines"]
         totals = self._totals(lines)
         self.assertNotIn("Beta Hospital", totals)
-        # Waste invoice net of the waste credit note; the payment is left out.
-        self.assertEqual(totals["Alpha Clinic"], 900.0)
+        # Waste invoice net of the waste credit note, plus the opening balance.
+        self.assertEqual(totals["Alpha Clinic"], 1050.0)
         # Only the waste invoice of Gamma, not the other 700.
         self.assertEqual(totals["Gamma Dental"], 300.0)
-        self.assertEqual(totals["Total Aged Receivable"], 1200.0)
+        # Delta has no waste invoice, only an opening balance on 110001.
+        self.assertEqual(totals["Delta Lab"], 400.0)
+        self.assertEqual(totals["Total Aged Receivable"], 1750.0)
 
     def test_checked_keeps_report_layout(self):
         report, options = self._options()
@@ -147,7 +165,13 @@ class TestAgedReceivableWaste(TransactionCase):
         ]
         self.assertEqual(
             names,
-            ["Aged Receivable", "Alpha Clinic", "Gamma Dental", "Total Aged Receivable"],
+            [
+                "Aged Receivable",
+                "Alpha Clinic",
+                "Delta Lab",
+                "Gamma Dental",
+                "Total Aged Receivable",
+            ],
         )
 
     def test_unfolded_customer_only_shows_waste_invoices(self):
@@ -178,4 +202,5 @@ class TestAgedReceivableWaste(TransactionCase):
         lines, _options = report._get_export_lines(options, raw_values=False)
         names = [line["name"] for line in lines]
         self.assertIn("Alpha Clinic", names)
+        self.assertIn("Delta Lab", names)
         self.assertNotIn("Beta Hospital", names)

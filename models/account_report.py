@@ -3,8 +3,11 @@ from odoo import models
 
 AGED_RECEIVABLE_HANDLER = "account.aged.receivable.report.handler"
 
-# Chart of Accounts code of the "Waste Management" income account.
+# Chart of Accounts codes used by the Waste Management filter.
+# 400117: "Waste Management" income account (invoices / credit notes).
+# 110001: "Debtors Control Account Waste Management" (opening balances).
 WASTE_MANAGEMENT_ACCOUNT_CODES = ("400117",)
+WASTE_MANAGEMENT_OPENING_ACCOUNT_CODES = ("110001",)
 
 
 class AccountReport(models.Model):
@@ -17,14 +20,25 @@ class AccountReport(models.Model):
         return domain
 
     def _get_waste_management_domain(self):
-        """Receivable lines of the entries that have a line on the Waste Management account.
+        """Receivable lines belonging to Waste Management.
 
-        A receivable line carries no trace of the income it bills, so it is
-        matched through its entry: an invoice posted on 400117 keeps its
-        receivable line, a credit note on 400117 too, and payments (which never
-        touch the income account) are left out.
+        A receivable line carries no trace of the income it bills, so invoice
+        lines are matched through their entry: an invoice posted on 400117
+        keeps its receivable line, a credit note on 400117 too, and payments
+        (which never touch the income account) are left out.
+
+        Opening balances have no 400117 line at all: the contact's receivable
+        is posted directly on 110001 ("Debtors Control Account Waste
+        Management"), so those lines are kept as well.
         """
-        accounts = self.env["account.account"].search(
+        income_accounts = self.env["account.account"].search(
             [("code", "in", list(WASTE_MANAGEMENT_ACCOUNT_CODES))]
         )
-        return [("move_id.line_ids.account_id", "in", accounts.ids)]
+        opening_accounts = self.env["account.account"].search(
+            [("code", "in", list(WASTE_MANAGEMENT_OPENING_ACCOUNT_CODES))]
+        )
+        return [
+            "|",
+            ("account_id", "in", opening_accounts.ids),
+            ("move_id.line_ids.account_id", "in", income_accounts.ids),
+        ]
